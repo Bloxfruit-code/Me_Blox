@@ -1,11 +1,9 @@
 --!strict
 -- ============================================================
--- Blox Fruits Full Script XK v1.0
--- ملف واحد: Combat + Farm + Bones + Level Sync + GUI
--- Lua 5.1 / Luau — Roblox Executor (Fluxus, Hydrogen, Wave)
+-- Blox Fruits Full Script XK v1.1
+-- ملف واحد: Combat + Farm + Bones + Level Sync + GUI Movable
 -- ============================================================
 
--- منع التشغيل المزدوج
 if getgenv and getgenv().XK_LOADED then
     warn("[XK] السكربت شغال بالفعل — تم التخطي")
     return
@@ -17,6 +15,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
+local UserInputService = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
 -- ============================================================
@@ -54,7 +53,6 @@ function Human.delay(min_s, max_s)
 end
 
 function Human.safeWalkSpeed(ws)
-    -- Blox Fruits بيطرد لو السرعة فوق 60
     local capped = math.min(ws, 55) + math.random() * 3
     if LP.Character and LP.Character:FindFirstChild("Humanoid") then
         LP.Character.Humanoid.WalkSpeed = capped
@@ -62,7 +60,7 @@ function Human.safeWalkSpeed(ws)
 end
 
 -- ============================================================
--- [3] Combat — هجوم أوتوماتيك
+-- [3] Combat — هجوم أوتوماتيك (معدل ليضرب أي بوت)
 -- ============================================================
 local Combat = {}
 Combat.enabled = false
@@ -78,7 +76,8 @@ local function nearestMob(maxRange)
     for _, v in ipairs(Workspace:GetDescendants()) do
         if v:IsA("Model") and v:FindFirstChild("Humanoid") then
             local hum = v.Humanoid
-            if hum.Health > 0 and v ~= char then
+            -- استهداف أي موديل فيه هيلث (بوت أو NPC) طالما مش اللاعب نفسه
+            if hum.Health > 0 and v ~= char and not Players:GetPlayerFromCharacter(v) then
                 local hrp = v:FindFirstChild("HumanoidRootPart")
                 if hrp then
                     local d = (hrp.Position - root.Position).Magnitude
@@ -95,21 +94,23 @@ end
 function Combat.tick()
     if not Combat.enabled then return end
     local now = tick()
-    if now - Combat.lastFire < 0.12 + math.random() * 0.08 then return end
+    if now - Combat.lastFire < 0.15 + math.random() * 0.1 then return end
     Combat.lastFire = now
 
-    local mob = nearestMob(50)
+    local mob = nearestMob(60) -- زودنا الرينج شوية لـ 60
     if not mob then return end
     local hrp = mob:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
 
+    -- ضرب سكيل
     local key = Combat.skills[math.random(#Combat.skills)]
     if VirtualInputManager then
         VirtualInputManager:SendKeyEvent(true, key, false, game)
-        task.wait(0.03)
+        task.wait(0.05)
         VirtualInputManager:SendKeyEvent(false, key, false, game)
     end
 
+    -- ضرب عادي (M1)
     local screenPos = Workspace.CurrentCamera:WorldToViewportPoint(hrp.Position)
     if screenPos.Z > 0 and VirtualUser then
         VirtualUser:ClickButton1(Vector2.new(screenPos.X, screenPos.Y))
@@ -121,12 +122,11 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ============================================================
--- [4] Farm — Bones + Level sync
+-- [4] Farm — Bones + Level sync (معدل ليشتغل في المكان الصح)
 -- ============================================================
 local Farm = {}
 Farm.enabled = false
 
--- جدول البوتات حسب اللفل — Haunted Castle
 local BAND = {
     { min = 1975, max = 1999, mob = "Reborn Skeleton", questNpc = "Haunted Castle Quest NPC 1" },
     { min = 2000, max = 2024, mob = "Living Zombie",   questNpc = "Haunted Castle Quest NPC 1" },
@@ -144,16 +144,12 @@ end
 local function getCurrentBand()
     local lvl = getPlayerLevel()
     for _, b in ipairs(BAND) do
-        if lvl >= b.min and lvl <= b.max then
-            return b
-        end
+        if lvl >= b.min and lvl <= b.max then return b end
     end
-    -- فوق 2074: ارجع لآخر باند
     if lvl > 2074 then return BAND[4] end
     return nil
 end
 
--- جمع الـ Bones من الأرض
 local function collectBones()
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return end
@@ -165,7 +161,7 @@ local function collectBones()
             if part and (hrp.Position - part.Position).Magnitude < 30 then
                 if firetouchinterest then
                     firetouchinterest(hrp, part, 0)
-                    task.wait(0.03)
+                    task.wait(0.05)
                     firetouchinterest(hrp, part, 1)
                 end
             end
@@ -173,7 +169,6 @@ local function collectBones()
     end
 end
 
--- قبول الكويست
 local function acceptQuest()
     local band = getCurrentBand()
     if not band then return end
@@ -186,14 +181,22 @@ end
 task.spawn(function()
     while task.wait(1) do
         if not Farm.enabled then continue end
-        Guard.safe(acceptQuest)
-        Guard.safe(collectBones)
+        
+        -- شرط عشان نمنع الأخطاء لو لسه في جزيرة تانية
+        local inCastle = pcall(function()
+            return Workspace:FindFirstChild("Haunted Castle") ~= nil
+        end)
+        
+        if inCastle then
+            Guard.safe(acceptQuest)
+            Guard.safe(collectBones)
+        end
         Human.delay(2, 3.5)
     end
 end)
 
 -- ============================================================
--- [5] الواجهة — GUI
+-- [5] الواجهة — GUI Movable (قابلة للسحب)
 -- ============================================================
 local function buildGui()
     local gui = Instance.new("ScreenGui")
@@ -206,6 +209,7 @@ local function buildGui()
     frame.Position = UDim2.new(0, 20, 0, 100)
     frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
     frame.BorderSizePixel = 0
+    frame.Active = true
     frame.Parent = gui
 
     local title = Instance.new("TextLabel")
@@ -216,7 +220,45 @@ local function buildGui()
     title.Font = Enum.Font.Code
     title.TextSize = 16
     title.Parent = frame
+    
+    -- كود تحريك الواجهة (Draggable)
+    local dragging
+    local dragInput
+    local dragStart
+    local startPos
+    
+    local function update(input)
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+    
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            update(input)
+        end
+    end)
 
+    -- الأزرار
     local function makeToggle(label, getSet, y)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, -20, 0, 30)
@@ -259,4 +301,4 @@ LP.CharacterAdded:Connect(function()
     Guard.safe(buildGui)
 end)
 
-warn("[XK] Blox Fruits Script Loaded — ABSOLUTE KODE")
+warn("[XK] Blox Fruits Script Loaded v1.1 — ABSOLUTE KODE")

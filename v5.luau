@@ -1,6 +1,6 @@
 --!strict
 -- ============================================================
--- Blox Fruits God Mode Farm XK v3.1 (Fast Attack + Fly Fix)
+-- Blox Fruits God Mode Farm XK v3.4 (Hyper M1)
 -- ============================================================
 
 if getgenv and getgenv().XK_ULTIMATE_FARM then
@@ -12,12 +12,12 @@ if getgenv then getgenv().XK_ULTIMATE_FARM = true end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
-local VirtualUser = game:GetService("VirtualUser")
 local UserInputService = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
 local isFarming = true
 local flyVelocity = nil
+local targetMob = nil
 
 -- ============================================================
 -- [1] واجهة صغيرة (Mini GUI)
@@ -39,7 +39,6 @@ btn.Font = Enum.Font.Code
 btn.TextSize = 16
 btn.Parent = gui
 
--- تحريك الزرار
 local dragging, dragInput, dragStart, startPos
 btn.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -63,7 +62,6 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- تشغيل وإيقاف
 btn.MouseButton1Click:Connect(function()
     isFarming = not isFarming
     if isFarming then
@@ -75,15 +73,10 @@ btn.MouseButton1Click:Connect(function()
         btn.TextColor3 = Color3.fromRGB(255, 0, 0)
         btn.BorderColor3 = Color3.fromRGB(255, 0, 0)
         
-        -- [إصلاح مشكلة إنه مش بيتحرك] 
-        -- مسح قوة الطيران عشان اللاعب يرجع يتحرك عادي
         local char = LP.Character
         if char and char:FindFirstChild("HumanoidRootPart") then
             local hrp = char.HumanoidRootPart
-            if flyVelocity then
-                flyVelocity:Destroy()
-                flyVelocity = nil
-            end
+            if flyVelocity then flyVelocity:Destroy(); flyVelocity = nil end
             hrp.Velocity = Vector3.new(0, 0, 0)
             hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
         end
@@ -91,10 +84,8 @@ btn.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================
--- [2] محرك القتال (Fast Attack + Fly)
+-- [2] محرك القتال (Hyper M1)
 -- ============================================================
-local lastAttackTime = 0
-
 local function getNearestEnemy()
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return nil end
@@ -117,25 +108,22 @@ local function getNearestEnemy()
     return bestMob
 end
 
-RunService.Heartbeat:Connect(function()
+-- استخدام RenderStepped عشان يضرب في كل فريم (60 FPS)
+RunService.RenderStepped:Connect(function()
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return end
     
     local hrp = char.HumanoidRootPart
+    local hum = char.Humanoid
 
-    -- لو السكربت مقفول، نظف الفلاي واطلع بره
     if not isFarming then
-        if flyVelocity then
-            flyVelocity:Destroy()
-            flyVelocity = nil
-        end
+        if flyVelocity then flyVelocity:Destroy(); flyVelocity = nil end
         return 
     end
 
-    local hum = char.Humanoid
     hum.WalkSpeed = 50
 
-    local targetMob = getNearestEnemy()
+    targetMob = getNearestEnemy()
     if not targetMob then 
         if flyVelocity then flyVelocity.Velocity = Vector3.new(0,0,0) end
         return 
@@ -147,7 +135,7 @@ RunService.Heartbeat:Connect(function()
     local targetPos = mobHrp.Position
     local distance = (targetPos - hrp.Position).Magnitude
 
-    -- إعداد الطيران (Fly)
+    -- Fly Setup
     if not flyVelocity or flyVelocity.Parent ~= hrp then
         if flyVelocity then flyVelocity:Destroy() end
         flyVelocity = Instance.new("BodyVelocity")
@@ -156,31 +144,27 @@ RunService.Heartbeat:Connect(function()
         flyVelocity.Parent = hrp
     end
 
-    -- الطيران فوق البوت بـ 10 متر
     local flyPos = targetPos + Vector3.new(0, 10, 0)
     if distance > 15 then
-        flyVelocity.Velocity = (flyPos - hrp.Position).Unit * 150
+        flyVelocity.Velocity = (flyPos - hrp.Position).Unit * 200
     else
-        flyVelocity.Velocity = (flyPos - hrp.Position) * 5
+        flyVelocity.Velocity = (flyPos - hrp.Position) * 10
     end
 
-    -- [Fast Attack M1] 
-    -- بنضرب بسرعة جداً (كل 0.05 ثانية) من غير سكيلات
-    if distance < 80 then
-        local now = tick()
-        if now - lastAttackTime > 0.05 then
-            lastAttackTime = now
-            
-            -- توجيه الكاميرا للبوت
-            Workspace.CurrentCamera.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position, targetPos)
-
-            -- الضرب العادي (M1)
+    -- [الضرب الصاروخي] 
+    if distance < 60 then
+        -- الكاميرا بتقفل على البوت عشان الضربة تيجي في وشه
+        Workspace.CurrentCamera.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position, targetPos)
+        
+        -- ضربة ماوس حقيقية في نص الشاشة (بدون أي تأخير)
+        if VirtualInputManager then
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+        elseif VirtualUser then
             local screenPos = Workspace.CurrentCamera:WorldToViewportPoint(targetPos)
-            if screenPos.Z > 0 and VirtualUser then
-                VirtualUser:ClickButton1(Vector2.new(screenPos.X, screenPos.Y))
-            end
+            VirtualUser:ClickButton1(Vector2.new(screenPos.X, screenPos.Y))
         end
     end
 end)
 
-warn("[XK] God Mode Farm v3.1 Loaded — Fast Attack Enabled")
+warn("[XK] God Mode Farm v3.4 Loaded — Hyper M1 Active")

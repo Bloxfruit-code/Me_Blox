@@ -1,13 +1,14 @@
 --!strict
 -- ============================================================
--- Blox Fruits Full Auto Level Farm XK v2.2
+-- Blox Fruits Ultimate Auto Farm XK v3.0
+-- Fly + Aimbot + Fast Target Switch
 -- ============================================================
 
-if getgenv and getgenv().XK_AUTO_FARM then
-    warn("[XK] الأوتو فارم شغال بالفعل!")
+if getgenv and getgenv().XK_ULTIMATE_FARM then
+    warn("[XK] الأوتو فارم الشامل شغال بالفعل!")
     return
 end
-if getgenv then getgenv().XK_AUTO_FARM = true end
+if getgenv then getgenv().XK_ULTIMATE_FARM = true end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -22,17 +23,17 @@ local isFarming = true
 -- [1] واجهة صغيرة (Mini GUI)
 -- ============================================================
 local gui = Instance.new("ScreenGui")
-gui.Name = "XK_AutoFarm_GUI"
+gui.Name = "XK_UltimateFarm_GUI"
 gui.ResetOnSpawn = false
 gui.Parent = LP:WaitForChild("PlayerGui")
 
 local btn = Instance.new("TextButton")
-btn.Size = UDim2.new(0, 160, 0, 40)
-btn.Position = UDim2.new(0.5, -80, 0, 50)
+btn.Size = UDim2.new(0, 180, 0, 40)
+btn.Position = UDim2.new(0.5, -90, 0, 50)
 btn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 btn.BorderColor3 = Color3.fromRGB(0, 255, 0)
 btn.BorderSizePixel = 2
-btn.Text = "Auto Farm: ON"
+btn.Text = "God Mode Farm: ON"
 btn.TextColor3 = Color3.fromRGB(0, 255, 0)
 btn.Font = Enum.Font.Code
 btn.TextSize = 16
@@ -65,29 +66,31 @@ end)
 btn.MouseButton1Click:Connect(function()
     isFarming = not isFarming
     if isFarming then
-        btn.Text = "Auto Farm: ON"
+        btn.Text = "God Mode Farm: ON"
         btn.TextColor3 = Color3.fromRGB(0, 255, 0)
         btn.BorderColor3 = Color3.fromRGB(0, 255, 0)
     else
-        btn.Text = "Auto Farm: OFF"
+        btn.Text = "God Mode Farm: OFF"
         btn.TextColor3 = Color3.fromRGB(255, 0, 0)
         btn.BorderColor3 = Color3.fromRGB(255, 0, 0)
-        if LP.Character and LP.Character:FindFirstChild("Humanoid") then
-            LP.Character.Humanoid:MoveTo(LP.Character.HumanoidRootPart.Position)
+        if LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") then
+            LP.Character.HumanoidRootPart.Anchored = false
+            LP.Character.HumanoidRootPart.CFrame = CFrame.new(LP.Character.HumanoidRootPart.Position)
         end
     end
 end)
 
 -- ============================================================
--- [2] محرك القتال والحركة
+-- [2] محرك القتال (Aimbot + Fly)
 -- ============================================================
 local lastAttackTime = 0
+local targetMob = nil
 
 local function getNearestEnemy()
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return nil end
     local myPos = char.HumanoidRootPart.Position
-    local closestDist = 150
+    local closestDist = 200
     local bestMob = nil
 
     for _, v in ipairs(Workspace:GetDescendants()) do
@@ -110,36 +113,65 @@ RunService.Heartbeat:Connect(function()
 
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return end
-    local hum = char.Humanoid
-    hum.WalkSpeed = 45 -- السرعة ثابتة عشان ميتطردش
-
-    local mob = getNearestEnemy()
-    if not mob then return end
-
     local hrp = char.HumanoidRootPart
-    local mobHrp = mob.HumanoidRootPart
-    local dist = (mobHrp.Position - hrp.Position).Magnitude
+    local hum = char.Humanoid
+    hum.WalkSpeed = 50
 
-    -- لو المسافة بعيدة، يتحرك ناحيته
-    if dist > 5 then
-        hum:MoveTo(mobHrp.Position)
+    -- إيجاد الهدف
+    targetMob = getNearestEnemy()
+    if not targetMob then 
+        -- لو مفيش بوت قريب، سيب اللاعب يطير في الهوا أو يقف
+        hrp.Velocity = Vector3.new(0, 0, 0)
+        return 
+    end
+
+    local mobHrp = targetMob:FindFirstChild("HumanoidRootPart")
+    if not mobHrp then return end
+
+    local targetPos = mobHrp.Position
+    local distance = (targetPos - hrp.Position).Magnitude
+
+    -- [Fly] خلي اللاعب يطير فوق البوت بمسافة 15 متر
+    local flyPos = targetPos + Vector3.new(0, 15, 0)
+    
+    -- نقل اللاعب بسلاسة ناحية البوت (Tween-like) 
+    -- بنستخدم BodyVelocity عشان ميتعملهوش طرد بسبب Teleport
+    local bodyVel = hrp:FindFirstChild("XK_FlyVel")
+    if not bodyVel then
+        bodyVel = Instance.new("BodyVelocity")
+        bodyVel.Name = "XK_FlyVel"
+        bodyVel.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        bodyVel.Parent = hrp
+    end
+    
+    if distance > 20 then
+        -- يطير بسرعة 150 ناحية البوت
+        bodyVel.Velocity = (flyPos - hrp.Position).Unit * 150
     else
-        -- لو قريب، يضرب
+        -- يثبت فوق البوت بالظبط
+        bodyVel.Velocity = (flyPos - hrp.Position) * 5
+    end
+
+    -- [Aimbot & Attack] يبص على البوت ويضرب
+    if distance < 100 then
         local now = tick()
         if now - lastAttackTime > 0.1 then
             lastAttackTime = now
             
+            -- يبص على البوت (Camera lock)
+            Workspace.CurrentCamera.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position, targetPos)
+
             -- ضرب عادي (M1)
-            local screenPos = Workspace.CurrentCamera:WorldToViewportPoint(mobHrp.Position)
+            local screenPos = Workspace.CurrentCamera:WorldToViewportPoint(targetPos)
             if screenPos.Z > 0 and VirtualUser then
                 VirtualUser:ClickButton1(Vector2.new(screenPos.X, screenPos.Y))
             end
             
-            -- ضرب سكيلات
-            for _, key in ipairs({"Z", "X", "C"}) do
+            -- تفجير كل السكيلات
+            for _, key in ipairs({"Z", "X", "C", "V"}) do
                 if VirtualInputManager then
                     VirtualInputManager:SendKeyEvent(true, key, false, game)
-                    task.wait(0.05)
+                    task.wait(0.03)
                     VirtualInputManager:SendKeyEvent(false, key, false, game)
                 end
             end
@@ -147,4 +179,4 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
-warn("[XK] Auto Farm v2.2 Loaded — ABSOLUTE KODE")
+warn("[XK] God Mode Farm Loaded — ABSOLUTE KODE")

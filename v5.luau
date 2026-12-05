@@ -1,7 +1,6 @@
 --!strict
 -- ============================================================
--- Blox Fruits Ultimate Auto Farm XK v3.0
--- Fly + Aimbot + Fast Target Switch
+-- Blox Fruits God Mode Farm XK v3.1 (Fast Attack + Fly Fix)
 -- ============================================================
 
 if getgenv and getgenv().XK_ULTIMATE_FARM then
@@ -18,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
 local isFarming = true
+local flyVelocity = nil
 
 -- ============================================================
 -- [1] واجهة صغيرة (Mini GUI)
@@ -63,6 +63,7 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
+-- تشغيل وإيقاف
 btn.MouseButton1Click:Connect(function()
     isFarming = not isFarming
     if isFarming then
@@ -73,18 +74,26 @@ btn.MouseButton1Click:Connect(function()
         btn.Text = "God Mode Farm: OFF"
         btn.TextColor3 = Color3.fromRGB(255, 0, 0)
         btn.BorderColor3 = Color3.fromRGB(255, 0, 0)
-        if LP.Character and LP.Character:FindFirstChild("HumanoidRootPart") then
-            LP.Character.HumanoidRootPart.Anchored = false
-            LP.Character.HumanoidRootPart.CFrame = CFrame.new(LP.Character.HumanoidRootPart.Position)
+        
+        -- [إصلاح مشكلة إنه مش بيتحرك] 
+        -- مسح قوة الطيران عشان اللاعب يرجع يتحرك عادي
+        local char = LP.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            local hrp = char.HumanoidRootPart
+            if flyVelocity then
+                flyVelocity:Destroy()
+                flyVelocity = nil
+            end
+            hrp.Velocity = Vector3.new(0, 0, 0)
+            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
         end
     end
 end)
 
 -- ============================================================
--- [2] محرك القتال (Aimbot + Fly)
+-- [2] محرك القتال (Fast Attack + Fly)
 -- ============================================================
 local lastAttackTime = 0
-local targetMob = nil
 
 local function getNearestEnemy()
     local char = LP.Character
@@ -109,19 +118,26 @@ local function getNearestEnemy()
 end
 
 RunService.Heartbeat:Connect(function()
-    if not isFarming then return end
-
     local char = LP.Character
     if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    
     local hrp = char.HumanoidRootPart
+
+    -- لو السكربت مقفول، نظف الفلاي واطلع بره
+    if not isFarming then
+        if flyVelocity then
+            flyVelocity:Destroy()
+            flyVelocity = nil
+        end
+        return 
+    end
+
     local hum = char.Humanoid
     hum.WalkSpeed = 50
 
-    -- إيجاد الهدف
-    targetMob = getNearestEnemy()
+    local targetMob = getNearestEnemy()
     if not targetMob then 
-        -- لو مفيش بوت قريب، سيب اللاعب يطير في الهوا أو يقف
-        hrp.Velocity = Vector3.new(0, 0, 0)
+        if flyVelocity then flyVelocity.Velocity = Vector3.new(0,0,0) end
         return 
     end
 
@@ -131,52 +147,40 @@ RunService.Heartbeat:Connect(function()
     local targetPos = mobHrp.Position
     local distance = (targetPos - hrp.Position).Magnitude
 
-    -- [Fly] خلي اللاعب يطير فوق البوت بمسافة 15 متر
-    local flyPos = targetPos + Vector3.new(0, 15, 0)
-    
-    -- نقل اللاعب بسلاسة ناحية البوت (Tween-like) 
-    -- بنستخدم BodyVelocity عشان ميتعملهوش طرد بسبب Teleport
-    local bodyVel = hrp:FindFirstChild("XK_FlyVel")
-    if not bodyVel then
-        bodyVel = Instance.new("BodyVelocity")
-        bodyVel.Name = "XK_FlyVel"
-        bodyVel.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bodyVel.Parent = hrp
-    end
-    
-    if distance > 20 then
-        -- يطير بسرعة 150 ناحية البوت
-        bodyVel.Velocity = (flyPos - hrp.Position).Unit * 150
-    else
-        -- يثبت فوق البوت بالظبط
-        bodyVel.Velocity = (flyPos - hrp.Position) * 5
+    -- إعداد الطيران (Fly)
+    if not flyVelocity or flyVelocity.Parent ~= hrp then
+        if flyVelocity then flyVelocity:Destroy() end
+        flyVelocity = Instance.new("BodyVelocity")
+        flyVelocity.Name = "XK_FlyVel"
+        flyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        flyVelocity.Parent = hrp
     end
 
-    -- [Aimbot & Attack] يبص على البوت ويضرب
-    if distance < 100 then
+    -- الطيران فوق البوت بـ 10 متر
+    local flyPos = targetPos + Vector3.new(0, 10, 0)
+    if distance > 15 then
+        flyVelocity.Velocity = (flyPos - hrp.Position).Unit * 150
+    else
+        flyVelocity.Velocity = (flyPos - hrp.Position) * 5
+    end
+
+    -- [Fast Attack M1] 
+    -- بنضرب بسرعة جداً (كل 0.05 ثانية) من غير سكيلات
+    if distance < 80 then
         local now = tick()
-        if now - lastAttackTime > 0.1 then
+        if now - lastAttackTime > 0.05 then
             lastAttackTime = now
             
-            -- يبص على البوت (Camera lock)
+            -- توجيه الكاميرا للبوت
             Workspace.CurrentCamera.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position, targetPos)
 
-            -- ضرب عادي (M1)
+            -- الضرب العادي (M1)
             local screenPos = Workspace.CurrentCamera:WorldToViewportPoint(targetPos)
             if screenPos.Z > 0 and VirtualUser then
                 VirtualUser:ClickButton1(Vector2.new(screenPos.X, screenPos.Y))
-            end
-            
-            -- تفجير كل السكيلات
-            for _, key in ipairs({"Z", "X", "C", "V"}) do
-                if VirtualInputManager then
-                    VirtualInputManager:SendKeyEvent(true, key, false, game)
-                    task.wait(0.03)
-                    VirtualInputManager:SendKeyEvent(false, key, false, game)
-                end
             end
         end
     end
 end)
 
-warn("[XK] God Mode Farm Loaded — ABSOLUTE KODE")
+warn("[XK] God Mode Farm v3.1 Loaded — Fast Attack Enabled")
